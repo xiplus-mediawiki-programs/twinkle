@@ -704,7 +704,7 @@ Twinkle.close.callback.vip = function twinklecloseCallbackVip(title, section) {
 	form.append({
 		type: 'input',
 		name: 'last_seen',
-		label: conv({ hans: '附加参数（可选）：', hant: '附加參數（可選）：' })
+		label: conv({ hans: '距最后编辑时间（可选）：', hant: '距最後編輯時間（可選）：' })
 	});
 
 	form.append({
