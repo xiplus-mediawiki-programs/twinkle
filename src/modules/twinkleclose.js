@@ -414,7 +414,7 @@ Twinkle.close.codes = {
 				label: conv({ hans: '问题', hant: '問題' })
 			},
 			n: {
-				label: conv({ hans: '备注：', hant: '備註：' })
+				label: conv({ hans: '备注', hant: '備註' })
 			},
 			w: {
 				label: conv({ hans: '请求者取消', hant: '請求者取消' })
@@ -501,13 +501,19 @@ Twinkle.close.codes = {
 		key: conv({ hans: '陈旧报告', hant: '陳舊報告' }),
 		value: {
 			e: {
-				label: conv({ hans: '陈旧报告，用户已停止编辑/用户近期已没有编辑X', hant: '陳舊報告，使用者已停止編輯/使用者近期已沒有編輯X' })
+				label: conv({ hans: '陈旧报告，用户已停止编辑/用户近期已没有编辑X', hant: '陳舊報告，使用者已停止編輯/使用者近期已沒有編輯X' }),
+				value: conv({ hans: '陈旧报告', hant: '陳舊報告' }),
+				paramLabel: conv({ hans: '近期未编辑的页面（可选）：', hant: '近期未編輯的頁面（可選）：' })
 			},
 			sn: {
-				label: conv({ hans: '报告即时但现已陈旧，用户最后破坏距今已有X。如用户再次进行破坏，请回报', hant: '報告即時但現已陳舊，使用者最後破壞距今已有X。如使用者再次進行破壞，請回報' })
+				label: conv({ hans: '报告即时但现已陈旧，用户最后破坏距今已有X。如用户再次进行破坏，请回报', hant: '報告即時但現已陳舊，使用者最後破壞距今已有X。如使用者再次進行破壞，請回報' }),
+				value: conv({ hans: '报告即时但现已陈旧', hant: '報告即時但現已陳舊' }),
+				paramLabel: conv({ hans: '距最后破坏时间（可选）：', hant: '距最後破壞時間（可選）：' })
 			},
 			ow: {
-				label: conv({ hans: '陈旧警告，最近警告于Y以前发出', hant: '陳舊警告，最近警告於Y以前發出' })
+				label: conv({ hans: '陈旧警告，最近警告于Y以前发出', hant: '陳舊警告，最近警告於Y以前發出' }),
+				value: conv({ hans: '陈旧警告', hant: '陳舊警告' }),
+				paramLabel: conv({ hans: '距最近警告时间（可选）：', hant: '距最近警告時間（可選）：' })
 			}
 		}
 	},
@@ -684,7 +690,9 @@ Twinkle.close.callback.vip = function twinklecloseCallbackVip(title, section) {
 		label: conv({ hans: '处理：', hant: '處理：' }),
 		name: 'sub_group',
 		event: function(e) {
-			if (['ow', 'sn', 'e'].includes(e.target.value)) {
+			var messageData = $(e.target).find('option[value="' + e.target.value + '"]').data('messageData');
+			if (messageData && messageData.paramLabel) {
+				Morebits.QuickForm.setElementLabel(e.target.form.last_seen, messageData.paramLabel);
 				Morebits.QuickForm.setElementVisibility(e.target.form.last_seen.parentNode, true);
 			} else {
 				Morebits.QuickForm.setElementVisibility(e.target.form.last_seen.parentNode, false);
@@ -696,7 +704,7 @@ Twinkle.close.callback.vip = function twinklecloseCallbackVip(title, section) {
 	form.append({
 		type: 'input',
 		name: 'last_seen',
-		label: conv({ hans: '最后编辑于：', hant: '最後編輯於：' })
+		label: conv({ hans: '附加参数（可选）：', hant: '附加參數（可選）：' })
 	});
 
 	form.append({
@@ -738,10 +746,6 @@ Twinkle.close.callback.vip.evaluate = function twinklecloseCallbackVipEvaluate(e
 	var code = e.target.sub_group.value;
 	var resultData = $(e.target).data('resultData');
 	var messageData = $(e.target.sub_group).find('option[value="' + code + '"]').data('messageData');
-	if (['ow', 'sn', 'e'].includes(code) && !e.target.last_seen.value) {
-		alert(conv({ hans: '请填写最后编辑时间', hant: '請填寫最後編輯時間' }));
-		return;
-	}
 	if (['q', 'n', 'dc'].includes(code) && !e.target.remark.value) {
 		alert(conv({ hans: '请填写补充说明', hant: '請填寫補充說明' }));
 		return;
@@ -751,7 +755,7 @@ Twinkle.close.callback.vip.evaluate = function twinklecloseCallbackVipEvaluate(e
 		section: resultData.section,
 		code: code,
 		messageData: messageData,
-		last_seen: e.target.last_seen.value,
+		last_seen: e.target.last_seen.value.trim(),
 		remark: e.target.remark.value
 	};
 	if (!Number.isInteger(params.section)) {
@@ -1017,7 +1021,7 @@ Twinkle.close.callbacks.rfpp = function twinklecloseCallbacksRfpp(pageobj) {
 		var text = pageobj.getPageText().trim();
 		var template = '{{RFPP|' + params.code + '}}';
 		if (params.remark) {
-			template += '：' + Morebits.string.appendPunctuation(params.remark);
+			template += (params.code === 'n' ? '' : '：') + Morebits.string.appendPunctuation(params.remark);
 		}
 
 		text += '\n: ' + template + '--~~~~';
@@ -1035,7 +1039,7 @@ Twinkle.close.callbacks.vip = function twinklecloseCallbacksVip(pageobj) {
 		var text = pageobj.getPageText().trim();
 		var template = '{{VIP|' + params.code;
 		if (params.last_seen) {
-			template += '|' + params.last_seen;
+			template += '|' + (/=/.test(params.last_seen) ? '2=' : '') + params.last_seen;
 		}
 		template += '}}';
 		if (params.remark) {
@@ -1049,7 +1053,7 @@ Twinkle.close.callbacks.vip = function twinklecloseCallbacksVip(pageobj) {
 			newText = text + '\n* 處理：' + reply;
 		}
 		pageobj.setPageText(newText);
-		pageobj.setEditSummary('/* ' + params.title + ' */ ' + params.messageData.label);
+		pageobj.setEditSummary('/* ' + params.title + ' */ ' + (params.messageData.value || params.messageData.label));
 		pageobj.setChangeTags(Twinkle.changeTags);
 		pageobj.save(Twinkle.close.disableLink);
 	});
