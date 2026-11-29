@@ -990,8 +990,9 @@ Twinkle.close.callbacks = {
 		var statelem = pageobj.getStatusElement();
 		var text = pageobj.getPageText();
 		var sourceDateStr = params.sourceTitle.replace('Wikipedia:頁面存廢討論/記錄/', '');
+		var sourceAnchor = params.sourceTitle + '#' + params.parentSectionId;
 
-		var relistSummary = '/* ' + params.parentSectionTitle + ' */ 重新提交自[[' + params.sourceTitle + '#' + params.parentSectionId + '|' + sourceDateStr + ']]';
+		var relistSummary = '/* ' + params.parentSectionTitle + ' */ 重新提交自[[' + sourceAnchor + '|' + sourceDateStr + ']]';
 		pageobj.setEditSummary(relistSummary);
 		pageobj.setChangeTags(Twinkle.changeTags);
 
@@ -1024,7 +1025,7 @@ Twinkle.close.callbacks = {
 				params.relistSections.join('\n\n') + '\n\n' +
 				commentText + '\n----\n' +
 				(footer ? footer + '\n' : '') +
-				'{{subst:Relist' + (params.remark ? '|1=' + params.remark : '') + '}}';
+				'{{subst:Relist' + (params.remark ? '|1=' + params.remark : '') + '|from=' + sourceAnchor + '}}';
 			pageobj.setAppendText(appendText);
 			pageobj.setCreateOption('recreate');
 			pageobj.append(params.onSuccess, params.onFailure);
@@ -1308,12 +1309,16 @@ Twinkle.close.callbacks = {
 		var lines = params.text.replace(/<!-- Twinkle:.+-->\n?/, '').trim();
 		var appendText = '\n{{safesubst:SafeAfdHead}}\n';
 		var append = true, text;
-		var relistText = '\n{{subst:Relist' + (params.comment ? '|1=' + params.comment : '') + '}}\n';
 		var dateStr = params.source.replace('Wikipedia:頁面存廢討論/記錄/', '');
+		var sourceAnchor = params.source + '#' + params.title;
+		var relistFrom = sourceAnchor;
 
 		if (params.batchText) {
 			text = pageobj.getPageText();
 			var parentSectionId = $('.mw-heading[data-section="' + params.parentSection + '"]').find('h2').attr('id');
+			if (parentSectionId) {
+				relistFrom = params.source + '#' + parentSectionId;
+			}
 			var commentText = '<!-- Twinkle: ' + mw.config.get('wgUserName') + ' 的 ' + parentSectionId + '@' + dateStr + ' 重新提交插入點，請勿變更或移除此行，除非不再於此頁重新提交 -->';
 
 			if (text.indexOf(commentText) !== -1) {
@@ -1342,13 +1347,12 @@ Twinkle.close.callbacks = {
 				} else {
 					Morebits.Status.warn(conv({ hans: '信息', hant: '資訊' }), conv({ hans: '无法解析批量提删理据', hant: '無法解析批次提刪理據' }));
 				}
-				appendText += relistText;
+				appendText += '\n{{subst:Relist' + (params.comment ? '|1=' + params.comment : '') + '|from=' + relistFrom + '}}\n';
 			}
 		} else {
-			appendText += lines + relistText;
+			appendText += lines + '\n{{subst:Relist' + (params.comment ? '|1=' + params.comment : '') + '|from=' + relistFrom + '}}\n';
 		}
 
-		var sourceAnchor = params.source + '#' + params.title;
 		pageobj.setEditSummary('/* ' + params.title + ' */ 重新提交自[[' + sourceAnchor + '|' + dateStr + ']]');
 		pageobj.setChangeTags(Twinkle.changeTags);
 		pageobj.setCreateOption('recreate');
