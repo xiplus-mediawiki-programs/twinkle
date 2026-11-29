@@ -1,0 +1,64 @@
+name: Deploy userscript
+
+on:
+  push:
+    branches: [hamish-dev]
+    paths:
+      - 'src/**'
+      - 'lib/**'
+      - 'scripts/deploy.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/deploy.yml'
+
+permissions:
+  contents: read
+concurrency:
+  group: deploy-userscript
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: userscript
+    steps:
+      - name: Verify commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOWED_COMMITTER: cchamish
+        run: |
+          result=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" \
+            --jq '"\(.commit.verification.verified) \(.committer.login)"')
+          read -r verified committer <<< "$result"
+          if [[ "$verified" != "true" || "${committer,,}" != "${ALLOWED_COMMITTER,,}" ]]; then
+            echo "::error::NP Locked as: verified=$verified，committer=$committer"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Deploy to zhwiki
+        shell: bash
+        env:
+          WIKI_ACCESS_TOKEN: ${{ secret.HAMISH_OAUTH_TOKEN }}
+        run: |
+          node scripts/deploy.js \
+            --site zhwiki \
+            --base "User:Hamish/Twinkle/" \
+            --accessToken "$WIKI_ACCESS_TOKEN" \
+            --create \
+            --yes 2>&1 | tee "$RUNNER_TEMP/deploy.log"
+          if grep -qE 'Error (fetching|deploying) ' "$RUNNER_TEMP/deploy.log"; then
+            echo "::error::NP Locked!"
+            exit 1
+          fi
