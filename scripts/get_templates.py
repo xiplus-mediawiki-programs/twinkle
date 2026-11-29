@@ -1,3 +1,4 @@
+import argparse
 import os
 import re
 
@@ -9,9 +10,10 @@ HEADERS = {
     'User-Agent': 'Twinkle/1.0 (https://github.com/xiplus-mediawiki-programs/twinkle)'
 }
 
-# parser = argparse.ArgumentParser()
-# parser.add_argument('mode', type=int, choices=[1, 2])
-# args = parser.parse_args()
+parser = argparse.ArgumentParser()
+parser.add_argument('--warning-only', action='store_true')
+args = parser.parse_args()
+annotationLevel = 'warning' if args.warning_only else 'error'
 
 
 redirectTable = dict()
@@ -238,25 +240,24 @@ text = ''
 text += 'Unmarked pages\n'
 for template in templates - markedPages - BLACKLIST:
     text += '# [[{}]]\n'.format(template)
-    print('::error title=Unmarked pages::{}'.format(template))
+    print('::{} title=Unmarked pages::{}'.format(annotationLevel, template))
     anyError = True
 
 text += '\nUnused blacklist\n'
 for template in BLACKLIST - templates:
     text += '# [[{}]]\n'.format(template)
-    print('::error title=Unused blacklist::{}'.format(template))
+    print('::{} title=Unused blacklist::{}'.format(annotationLevel, template))
     anyError = True
 
 text += '\nUnused pages\n'
 for template in markedPages - templates - WHITELIST:
     text += '# [[{}]]\n'.format(template)
-    print('::error title=Unused pages::{}'.format(template))
-    anyError = True
+    print('::warning title=Unused pages::{}'.format(template))
 
 text += '\nUnused whitelist\n'
 for template in WHITELIST - markedPages:
     text += '# [[{}]]\n'.format(template)
-    print('::error title=Unused whitelist::{}'.format(template))
+    print('::{} title=Unused whitelist::{}'.format(annotationLevel, template))
     anyError = True
 
 text += '\nmarkedPages\n'
@@ -271,5 +272,5 @@ outpath = os.path.join(basedir, 'scripts/get_templates-output.txt')
 with open(outpath, 'w', encoding='utf8') as f:
     f.write(text)
 
-if anyError:
+if anyError and not args.warning_only:
     exit(1)

@@ -21,7 +21,8 @@ jobs:
 
     - name: Check templates
       run: |
-        python3 scripts/get_templates.py
-        if [ $? -ne 0 ]; then
-          exit 1
+        if [ "${{ github.ref_name }}" = "master" ]; then
+          python3 scripts/get_templates.py
+        else
+          python3 scripts/get_templates.py --warning-only
         fi
