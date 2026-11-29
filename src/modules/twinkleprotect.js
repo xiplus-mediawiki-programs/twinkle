@@ -185,6 +185,7 @@ Twinkle.protect.checkProtectionConflict = function twinkleprotectCheckProtection
 				cascade: protection.cascade === ''
 			};
 			latestCurrent[protection.type] = info;
+			// wgRestriction* excludes cascading protections
 			if (!protection.source) {
 				latestDirect[protection.type] = info;
 			}
@@ -202,6 +203,7 @@ Twinkle.protect.checkProtectionConflict = function twinkleprotectCheckProtection
 			latestCurrent[key].expiry === prevLevels[key].expiry &&
 			latestCurrent[key].cascade === prevLevels[key].cascade;
 	});
+	// false !== undefined creates false positives whilst fetchProtectionLevel not done
 	var dialogChanged = Twinkle.protect.protectLogId !== undefined &&
 		(latestLogId !== Twinkle.protect.protectLogId || !levelsMatch);
 
