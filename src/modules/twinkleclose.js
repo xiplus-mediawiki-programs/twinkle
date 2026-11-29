@@ -28,53 +28,113 @@ Twinkle.close = function twinkleclose() {
 };
 
 Twinkle.close.addLinks = function twinklecloseAddLinks() {
+	var parseLinkTitle = function($link) {
+		var href = $link.attr('href');
+		if (!href || $link.hasClass('external') || $link.hasClass('extiw')) {
+			return null;
+		}
+		var m = href.indexOf('redlink=1') !== -1 ? href.match(/^\/[^/].*[?&]title=([^&]+)/) : href.match(/^\/wiki\/([^?]+)/);
+		if (!m) {
+			return null;
+		}
+		try {
+			var title = decodeURIComponent(m[1]).replace(/_/g, ' ');
+			return mw.Title.newFromText(title) ? title : null;
+		} catch (e) { // malformed percent-encoding
+			return null;
+		}
+	};
+
 	var prevH2Section = -1;
+	var childSections = {};
+	var h2Ordinal = -1;
+	var hasLinkedChild = {};
+	// the whole heading is one link, i.e. a single page nomination, never a batch
+	var isPureLink = function(heading) {
+		var $h2 = $(heading).find('h2');
+		var $a = $h2.find('a');
+		return $a.length === 1 && $a.text().trim() === $h2.text().trim();
+	};
 	$('.mw-heading.mw-heading1, .mw-heading.mw-heading2, .mw-heading.mw-heading3, .mw-heading.mw-heading4, .mw-heading.mw-heading5, .mw-heading.mw-heading6', '#bodyContent').each(function (index, current) {
-		current.setAttribute('data-section', index + 1);
+		var sectionNum = index + 1;
+		current.setAttribute('data-section', sectionNum);
 		if ($(current).hasClass('mw-heading2')) {
-			prevH2Section = index + 1;
-		} else {
+			prevH2Section = sectionNum;
+			h2Ordinal++;
+			childSections[sectionNum] = [];
+		} else if (prevH2Section !== -1) {
 			current.setAttribute('data-parent-section', prevH2Section);
+			if ($(current).hasClass('mw-heading3')) {
+				var $links = $(current).find('h3 a');
+				var $h2Heading = $('.mw-heading2[data-section="' + prevH2Section + '"]');
+				if ($links.length) {
+					hasLinkedChild[prevH2Section] = true;
+				}
+				var childTitle = $links.length === 1 ? parseLinkTitle($links) : null;
+				if (childTitle && !isPureLink($h2Heading[0])) {
+					if (childSections[prevH2Section].length === 0) {
+						$h2Heading.attr('data-batch-section', '1');
+					}
+					childSections[prevH2Section].push({
+						element: current,
+						title: childTitle,
+						section: sectionNum,
+						batchOrdinal: h2Ordinal
+					});
+				}
+			}
 		}
 	});
 
 	var selector = ':has(a:only-of-type)';
-	var titles = $('#bodyContent').find('.mw-heading2' + selector + ':not(:has(+ p + div.mw-heading.mw-heading3)), .mw-heading3' + selector);
+	var titles = $('#bodyContent').find('.mw-heading2[data-batch-section="1"], .mw-heading2' + selector + ', .mw-heading3' + selector);
 
 	titles.each(function(key, current) {
 		if ($(current).nextUntil('.mw-heading.mw-heading1, .mw-heading.mw-heading2, .mw-heading.mw-heading3, .mw-heading.mw-heading4, .mw-heading.mw-heading5, .mw-heading.mw-heading6', '.talkend').length > 0) {
 			return;
 		}
-		var $pageLink = $(current).find('h2 a, h3 a');
-		var headlinehref = $pageLink.attr('href');
-		if (headlinehref === undefined) {
-			return;
-		}
-		var title = null;
-		if (headlinehref.indexOf('redlink=1') !== -1) {
-			title = headlinehref.slice(19, -22);
-		} else {
-			var m = headlinehref.match(/\/wiki\/([^?]+)/, '$1');
-			if (m !== null) {
-				title = m[1];
-			}
-		}
-		if (title === null) {
-			return;
-		}
-		title = decodeURIComponent(title);
-		title = title.replace(/_/g, ' '); // Normalize for using in interface and summary
-		var pagenotexist = $pageLink.hasClass('new');
 		var section = current.getAttribute('data-section');
+		var isBatchSection = current.hasAttribute('data-batch-section');
+		var childSection = isBatchSection ? childSections[section] : null;
+		if (isBatchSection &&
+			childSection.filter(function(child) {
+				return $(child.element).nextUntil('.mw-heading', '.talkend').length === 0;
+			}).length === 0) {
+			return;
+		}
+		// never treat the link in a batch-like h2 as the page under discussion
+		if (!isBatchSection && $(current).hasClass('mw-heading2') &&
+			($(current).next('.mw-heading3').length || $(current).next('p').next('.mw-heading3').length ||
+			(hasLinkedChild[section] && !isPureLink(current)))) {
+			return;
+		}
+		var $pageLink = $(current).find('h2 a, h3 a');
+		var title, sectionId, pagenotexist;
+		if (isBatchSection) {
+			var $h2 = $(current).find('h2');
+			title = $h2.text().trim();
+			sectionId = $h2.attr('id');
+			pagenotexist = false;
+		} else {
+			title = parseLinkTitle($pageLink);
+			if (title === null) {
+				return;
+			}
+			pagenotexist = $pageLink.hasClass('new');
+		}
 		var parentSection = current.getAttribute('data-parent-section') || -1;
 		var node = current.getElementsByClassName('mw-editsection')[0];
+		if (!node) {
+			return;
+		}
 		var delLink = document.createElement('a');
 		delLink.className = 'twinkle-close-button';
 		delLink.href = '#';
 		delLink.setAttribute('data-section', section);
+		delLink.setAttribute('data-parent-section', parentSection);
 		delLink.innerText = conv({ hans: '关闭讨论', hant: '關閉討論' });
 		$(delLink).on('click', function() {
-			Twinkle.close.callback(title, section, parentSection, pagenotexist);
+			Twinkle.close.callback(title, section, parentSection, pagenotexist, childSection, sectionId);
 			return false;
 		});
 		node.insertBefore(delLink, node.childNodes[1]);
@@ -280,7 +340,7 @@ Twinkle.close.codes = [{
 	}
 }];
 
-Twinkle.close.callback = function twinklecloseCallback(title, section, parentSection, noop) {
+Twinkle.close.callback = function twinklecloseCallback(title, section, parentSection, noop, childSections, sectionId) {
 	var Window = new Morebits.SimpleWindow(410, 200);
 	Window.setTitle(conv({ hans: '关闭存废讨论', hant: '關閉存廢討論' }) + ' \u00B7 ' + title);
 	Window.setScriptName('Twinkle');
@@ -327,7 +387,8 @@ Twinkle.close.callback = function twinklecloseCallback(title, section, parentSec
 	});
 
 	if (Morebits.userIsSysop) {
-		if (new mw.Title(title).namespace % 2 === 0 && new mw.Title(title).namespace !== 2) {  // hide option for user pages, to avoid accidentally deleting user talk page
+		// skip user talk pages
+		if ((childSections && childSections.length > 0) || (new mw.Title(title).namespace % 2 === 0 && new mw.Title(title).namespace !== 2)) {
 			form.append({
 				type: 'checkbox',
 				list: [
@@ -361,6 +422,42 @@ Twinkle.close.callback = function twinklecloseCallback(title, section, parentSec
 		});
 	}
 
+	if (childSections && childSections.length > 0) {
+		Window.setHeight(400);
+		form.append({ type: 'header', label: conv({ hans: '待关闭页面', hant: '待關閉頁面' }) });
+		form.append({
+			type: 'button',
+			label: conv({ hans: '全选', hant: '全選' }),
+			event: function(e) {
+				$(e.target.form).find('input[name="pages"]').prop('checked', true);
+			}
+		});
+		form.append({
+			type: 'button',
+			label: conv({ hans: '全不选', hant: '全不選' }),
+			event: function(e) {
+				$(e.target.form).find('input[name="pages"]').prop('checked', false);
+			}
+		});
+		form.append({
+			type: 'checkbox',
+			name: 'pages',
+			shiftClickSupport: true,
+			list: childSections
+				.filter(function(child) { // only show unclosed sections
+					var hasClosedDiscussion = $(child.element).nextUntil('.mw-heading', '.talkend').length > 0;
+					var hasDisabledButton = $('a.twinkle-close-button[data-section="' + child.section + '"]').hasClass('twinkle-close-button-disabled');
+					return !hasClosedDiscussion && !hasDisabledButton;
+				})
+				.map(function(child) {
+					return {
+						label: document.createTextNode(child.title),
+						value: String(child.section),
+						checked: true
+					};
+				})
+		});
+	}
 	form.append({ type: 'submit' });
 
 	var result = form.render();
@@ -371,9 +468,11 @@ Twinkle.close.callback = function twinklecloseCallback(title, section, parentSec
 
 	var resultData = {
 		title: title,
-		section: parseInt(section),
-		parentSection: parseInt(parentSection),
-		noop: noop
+		sectionId: sectionId,
+		section: parseInt(section, 10),
+		parentSection: parseInt(parentSection, 10),
+		noop: noop,
+		childSections: childSections
 	};
 	$(result).data('resultData', resultData);
 	// worker function to create the combo box entries
@@ -412,6 +511,7 @@ Twinkle.close.callback = function twinklecloseCallback(title, section, parentSec
 
 Twinkle.close.callback.change_operation = function twinklecloseCallbackChangeOperation(e) {
 	var noop = e.target.checked;
+	$(e.target.form).data('resultData').userNoop = noop;
 	var code = e.target.form.sub_group.value;
 	var messageData = $(e.target.form.sub_group).find('option[value="' + code + '"]').data('messageData');
 	var talkpage = e.target.form.talkpage;
@@ -421,15 +521,19 @@ Twinkle.close.callback.change_operation = function twinklecloseCallbackChangeOpe
 			talkpage.checked = false;
 			talkpage.disabled = true;
 		}
-		redirects.checked = false;
-		redirects.disabled = true;
+		if (redirects) {
+			redirects.checked = false;
+			redirects.disabled = true;
+		}
 	} else {
 		if (talkpage) {
 			talkpage.checked = true;
 			talkpage.disabled = false;
 		}
-		redirects.checked = true;
-		redirects.disabled = false;
+		if (redirects) {
+			redirects.checked = true;
+			redirects.disabled = false;
+		}
 	}
 };
 
@@ -453,20 +557,22 @@ Twinkle.close.callback.change_code = function twinklecloseCallbackChangeCode(e) 
 		}
 	} else {
 		var isKeepAction = messageData.action === 'keep';
-		if (Morebits.userIsSysop) {
-			noop.checked = false;
-			noop.disabled = false;
-			if (talkpage) {
-				talkpage.checked = !isKeepAction;
-				talkpage.disabled = isKeepAction;
-			}
-			if (redirects) {
-				redirects.checked = !isKeepAction;
-				redirects.disabled = isKeepAction;
-			}
+		if (!Morebits.userIsSysop && !isKeepAction) {
+			noop.checked = true;
+			noop.disabled = true;
 		} else {
-			noop.checked = !isKeepAction;
-			noop.disabled = !isKeepAction;
+			// restore the user's own choice after an option that forced the tick
+			noop.checked = Boolean(resultData.userNoop);
+			noop.disabled = false;
+		}
+		var skipDeletion = isKeepAction || noop.checked;
+		if (talkpage) {
+			talkpage.checked = !skipDeletion;
+			talkpage.disabled = skipDeletion;
+		}
+		if (redirects) {
+			redirects.checked = !skipDeletion;
+			redirects.disabled = skipDeletion;
 		}
 		if (sdreason) {
 			if (e.target.value === 'sd') {
@@ -487,16 +593,38 @@ Twinkle.close.callback.evaluate = function twinklecloseCallbackEvaluate(e) {
 	var sdreason = e.target.sdreason ? e.target.sdreason.value : '';
 	var talkpage = e.target.talkpage && e.target.talkpage.checked;
 	var redirects = e.target.redirects && e.target.redirects.checked;
+	var isBatch = Boolean(resultData.childSections && resultData.childSections.length > 0);
+	var selectedPages = [];
+	if (isBatch) {
+		var checkedSections = e.target.getChecked('pages');
+		if (checkedSections.length === 0) {
+			alert(conv({ hans: '请至少选择一个页面', hant: '請至少選擇一個頁面' }));
+			return;
+		}
+		resultData.childSections.forEach(function(child) {
+			if (checkedSections.indexOf(String(child.section)) !== -1) {
+				selectedPages.push({
+					title: child.title,
+					section: child.section,
+					batchOrdinal: child.batchOrdinal
+				});
+			}
+		});
+	}
 	var params = {
 		title: resultData.title,
+		sectionId: resultData.sectionId,
 		code: code,
 		remark: e.target.remark.value,
 		sdreason: sdreason,
 		section: resultData.section,
 		parentSection: resultData.parentSection,
 		messageData: messageData,
+		noop: noop,
 		talkpage: talkpage,
-		redirects: redirects
+		redirects: redirects,
+		selectedPages: selectedPages,
+		isBatch: isBatch
 	};
 
 	Morebits.SimpleWindow.setButtonsEnabled(false);
@@ -504,7 +632,14 @@ Twinkle.close.callback.evaluate = function twinklecloseCallbackEvaluate(e) {
 
 	Morebits.wiki.actionCompleted.notice = '操作完成';
 
-	if (noop || messageData.action === 'noop') {
+	if (params.isBatch) {
+		params.lastSection = resultData.childSections[resultData.childSections.length - 1].section;
+		if (noop || messageData.action === 'noop') {
+			Twinkle.close.callbacks.batchTalkend(params);
+		} else {
+			Twinkle.close.callbacks.batchProcess(params);
+		}
+	} else if (noop || messageData.action === 'noop') {
 		Twinkle.close.callbacks.talkend(params);
 	} else {
 		switch (messageData.action) {
@@ -524,61 +659,448 @@ Twinkle.close.callback.evaluate = function twinklecloseCallbackEvaluate(e) {
 };
 
 Twinkle.close.callbacks = {
+	batchProcess: function(params) {
+		var runBatch = function(sdSummary) {
+			var succeededPages = [];
+			var batchOperation = new Morebits.BatchOperation(conv({ hans: '正在批量处理页面', hant: '正在批次處理頁面' }));
+			batchOperation.setOption('chunkSize', Twinkle.getPref('batchChunks'));
+			batchOperation.setOption('preserveIndividualStatusLines', true);
+			batchOperation.setPageList(params.selectedPages);
+			batchOperation.run(function(page) {
+				var pageParams = {
+					title: page.title,
+					code: params.code,
+					remark: params.remark,
+					sdreason: params.sdreason,
+					sdSummary: sdSummary,
+					section: page.section,
+					messageData: params.messageData,
+					talkpage: params.talkpage,
+					redirects: params.redirects,
+					isBatch: true,
+					onSuccess: function(arg) {
+						succeededPages.push(page);
+						batchOperation.workerSuccess(arg);
+					},
+					onFailure: batchOperation.workerFailure
+				};
+
+				switch (params.messageData.action) {
+					case 'del':
+						Twinkle.close.callbacks.del(pageParams);
+						break;
+					case 'keep':
+						var wikipedia_page = new Morebits.wiki.Page(
+							pageParams.title,
+							conv({ hans: '移除存废讨论模板', hant: '移除存廢討論模板' }) + '：' + pageParams.title
+						);
+						wikipedia_page.setCallbackParameters(pageParams);
+						wikipedia_page.load(Twinkle.close.callbacks.keep, pageParams.onFailure);
+						break;
+					default:
+						Morebits.Status.error(conv({ hans: '批量操作出错', hant: '批次操作出錯' }), 'Twinkle.close：未定义 ' + params.code);
+						batchOperation.workerFailure();
+				}
+			}, function() {
+				if (succeededPages.length === 0) {
+					Morebits.Status.warn(conv({ hans: '批量操作', hant: '批次操作' }), conv({ hans: '没有成功处理的页面，跳过关闭讨论', hant: '沒有成功處理的頁面，略過關閉討論' }));
+					return;
+				}
+				params.selectedPages = params.selectedPages.filter(function(p) {
+					return succeededPages.indexOf(p) !== -1;
+				});
+				Twinkle.close.callbacks.batchTalkend(params);
+			});
+		};
+
+		var start = function() {
+			if (params.messageData.action !== 'del' || params.code !== 'sd') {
+				runBatch();
+				return;
+			}
+			Twinkle.speedy.callbacks.parseWikitext(params.selectedPages[0].title, '{{delete|' + params.sdreason + '}}', function(reason) {
+				reason = prompt(conv({ hans: '输入删除理由，或点击确定以接受自动生成的：', hant: '輸入刪除理由，或點選確定以接受自動生成的：' }), reason);
+				if (reason === null || !reason.trim()) {
+					Morebits.Status.warn(conv({ hans: '批量操作', hant: '批次操作' }), conv({ hans: '没有执行删除，讨论保持开启', hant: '沒有執行刪除，討論保持開啟' }));
+				} else {
+					runBatch(reason.trim());
+				}
+			});
+		};
+
+		var logPage = new Morebits.wiki.Page(mw.config.get('wgPageName'), conv({ hans: '检查讨论章节', hant: '檢查討論章節' }));
+		logPage.load(function(pageobj) {
+			var sections = Twinkle.close.callbacks.splitSections(pageobj.getPageText());
+			var used = {};
+			var invalid = params.selectedPages.filter(function(page) {
+				var idx = Twinkle.close.callbacks.findSectionIndex(sections, page);
+				if (idx === -1 || used[idx] || sections[idx].indexOf('{{delh') !== -1) {
+					return true;
+				}
+				used[idx] = true;
+				return false;
+			});
+			if (invalid.length) {
+				pageobj.getStatusElement().error(conv({ hans: '以下页面的讨论章节无法定位或已关闭，整批中止，未做任何修改：', hant: '以下頁面的討論章節無法定位或已關閉，整批中止，未做任何修改：' }) +
+					invalid.map(function(page) {
+						return page.title;
+					}).join('、'));
+				return;
+			}
+			pageobj.getStatusElement().info('完成');
+			start();
+		});
+	},
+
+	splitSections: function(text) {
+		return ('\n' + text).split(/(?=\n={1,3}(?!=)[^\n]*={1,3}[ \t]*(?:<!--(?:[^\n-]|-[^\n-]|--+[^\n>-])*-*-->[ \t]*)*(?:\n|$))/);
+	},
+
+	// the n-th level 2 heading in the source, ignoring commented out ones
+	findBatchIndex: function(sections, ordinal) {
+		var before = '';
+		var count = -1;
+		for (var i = 0; i < sections.length; i++) {
+			if (/^\n==(?!=)/.test(sections[i]) && before.lastIndexOf('<!--') <= before.lastIndexOf('-->') && ++count === ordinal) {
+				return i;
+			}
+			before += sections[i];
+		}
+		return -1;
+	},
+
+	findSectionIndex: function(sections, page) {
+		var matchH3Title = function(sec) {
+			var firstLine = sec && sec.split('\n')[1];
+			var m = firstLine && /^===(?!=)[^\n]*\[\[:?([^\]|#]+)/.exec(firstLine);
+			if (!m) {
+				return false;
+			}
+			var found = m[1].trim().replace(/_/g, ' ');
+			var target = page.title.trim().replace(/_/g, ' ');
+			if (found === target) {
+				return true;
+			}
+			var t1 = mw.Title.newFromText(found);
+			var t2 = mw.Title.newFromText(target);
+			return Boolean(t1 && t2 && t1.getPrefixedText() === t2.getPrefixedText());
+		};
+		var parentIdx = Twinkle.close.callbacks.findBatchIndex(sections, page.batchOrdinal);
+		if (parentIdx === -1) {
+			return -1;
+		}
+		var matches = [];
+		for (var i = parentIdx + 1; i < sections.length && /^\n===(?!=)/.test(sections[i]); i++) {
+			if (matchH3Title(sections[i])) {
+				matches.push(i);
+			}
+		}
+		return matches.length === 1 ? matches[0] : -1;
+	},
+
+	batchTalkend: function(params) {
+		var wikipedia_page = new Morebits.wiki.Page(mw.config.get('wgPageName'), conv({ hans: '批量关闭讨论', hant: '批次關閉討論' }));
+		wikipedia_page.setCallbackParameters(params);
+		wikipedia_page.load(Twinkle.close.callbacks.batchSaveTalk);
+	},
+
+	batchSaveTalk: function(pageobj) {
+		var statelem = pageobj.getStatusElement();
+		var text = pageobj.getPageText();
+		var params = pageobj.getCallbackParameters();
+		var sectionParsedText = Twinkle.close.callbacks.splitSections(text);
+
+		var matchedPages = [];
+		var parentIdx = -1;
+		params.selectedPages.forEach(function(page) {
+			var secIdx = Twinkle.close.callbacks.findSectionIndex(sectionParsedText, page);
+			if (secIdx === -1) {
+				Morebits.Status.warn(page.title, conv({ hans: '未找到对应章节，已跳过', hant: '未找到對應章節，已略過' }));
+				return;
+			}
+			if (parentIdx === -1) {
+				for (var i = secIdx - 1; i >= 1; i--) {
+					if (/^\n==(?!=)/.test(sectionParsedText[i])) {
+						parentIdx = i;
+						break;
+					}
+				}
+			}
+			matchedPages.push({ page: page, secIdx: secIdx });
+		});
+
+		var lastIdx = params.lastSection;
+		if (parentIdx !== -1) {
+			lastIdx = parentIdx;
+			for (var i = parentIdx + 1; i < sectionParsedText.length; i++) {
+				if (/^\n===(?!=)/.test(sectionParsedText[i])) {
+					lastIdx = i;
+				} else {
+					break;
+				}
+			}
+		}
+
+		var reason, relistSections, relistHeader, relistFooter, dateStr, logtitle;
+		var originalLastSection = sectionParsedText[lastIdx] || '';
+		var closedPages = [];
+		if (params.code === 'relist') {
+			dateStr = new Morebits.Date().format('YYYY/MM/DD', 'utc');
+			logtitle = 'Wikipedia:頁面存廢討論/記錄/' + dateStr;
+			reason = '重新提交到[[' + logtitle + '|' + dateStr + ']]';
+			relistHeader = (sectionParsedText[parentIdx !== -1 ? parentIdx : params.section] || '').trim();
+			relistSections = [];
+		} else {
+			reason = params.messageData.value || params.messageData.label;
+		}
+
+		matchedPages.forEach(function(entry) {
+			var page = entry.page;
+			var secIdx = entry.secIdx;
+			var sectionText = sectionParsedText[secIdx];
+			if (sectionText.indexOf('{{delh') !== -1) {
+				Morebits.Status.warn(page.title, conv({ hans: '讨论已被关闭，已跳过', hant: '討論已被關閉，已略過' }));
+				return;
+			}
+
+			var sbegin = sectionText.indexOf('<section begin=backlog />') !== -1;
+			var send = sectionText.indexOf('<section end=backlog />') !== -1;
+			sectionText = sectionText.replace('\n<section begin=backlog />', '');
+			sectionText = sectionText.replace('\n<section end=backlog />', '');
+
+			var bar = sectionText.split('\n----\n');
+			var split = bar[0].split('\n');
+
+			var closedSection = '\n' + split[1] + '\n{{delh|' + params.code + '}}\n';
+
+			if (params.code === 'relist') {
+				closedSection += '{{Relisted}}到[[' + logtitle + '#' + page.title + ']]。';
+				relistSections.push(bar[0].replace(/<!-- Twinkle:.+-->\n?/, '').trim());
+				if (secIdx === lastIdx && bar.length > 1) {
+					relistFooter = bar.slice(1).join('\n----\n').trim();
+				}
+			} else {
+				closedSection += split.slice(2).join('\n');
+				closedSection += '\n<hr>\n: ' + reason;
+				if (params.remark) {
+					closedSection += '：' + Morebits.string.appendPunctuation(params.remark);
+				} else {
+					closedSection += '。';
+				}
+			}
+
+			if (!Morebits.userIsSysop) {
+				closedSection += '{{subst:NAC}}';
+			}
+			closedSection += '--~~~~\n{{delf}}';
+
+			if (bar[1]) {
+				closedSection += '\n----\n' + bar.slice(1).join('\n----\n');
+			}
+			if (send) {
+				closedSection += '\n<section end=backlog />';
+			}
+			if (sbegin) {
+				closedSection += '\n<section begin=backlog />';
+			}
+
+			sectionParsedText[secIdx] = closedSection;
+			closedPages.push(page);
+		});
+
+		if (closedPages.length === 0) {
+			statelem.warn(conv({ hans: '未找到需要关闭的讨论', hant: '未找到需要關閉的討論' }));
+			return;
+		}
+
+		pageobj.setPageText(sectionParsedText.join('').slice(1));
+		pageobj.setEditSummary(reason + '（' + closedPages.length + '個討論）');
+		pageobj.setChangeTags(Twinkle.changeTags);
+		pageobj.setCreateOption('nocreate');
+		pageobj.save(function() {
+			if (params.code === 'relist') {
+				var logpage = new Morebits.wiki.Page(logtitle, conv({ hans: '批量重新提交', hant: '批次重新提交' }));
+				var relistParam = {
+					relistHeader: relistHeader,
+					relistSections: relistSections,
+					relistFooter: relistFooter,
+					lastSection: originalLastSection,
+					remark: params.remark,
+					sourceTitle: pageobj.getPageName(),
+					parentSectionTitle: params.title,
+					parentSectionId: params.sectionId || params.title,
+					onSuccess: function() {
+						Twinkle.close.callbacks.batchRetag(closedPages, dateStr);
+					},
+					onFailure: function() {
+						Morebits.Status.error(conv({ hans: '批量重新提交', hant: '批次重新提交' }), conv({ hans: '原讨论已关闭，但写入今日记录页失败，条目未重新标记，请手动处理', hant: '原討論已關閉，但寫入今日記錄頁失敗，條目未重新標記，請手動處理' }));
+					}
+				};
+				logpage.setCallbackParameters(relistParam);
+				logpage.load(Twinkle.close.callbacks.batchRelistToday, relistParam.onFailure);
+			}
+
+			closedPages.forEach(function(page) {
+				$('a.twinkle-close-button[data-section="' + page.section + '"]').addClass('twinkle-close-button-disabled');
+			});
+
+			var $childLinks = $('a.twinkle-close-button[data-parent-section="' + params.section + '"]');
+			if ($childLinks.length && $childLinks.filter('.twinkle-close-button-disabled').length === $childLinks.length) {
+				$('a.twinkle-close-button[data-section="' + params.section + '"]').addClass('twinkle-close-button-disabled');
+			}
+			Morebits.Status.info(params.code === 'relist' ? conv({ hans: '批量重新提交', hant: '批次重新提交' }) : conv({ hans: '批量处理完成', hant: '批次處理完成' }),
+				conv({ hans: '成功关闭 ', hant: '成功關閉 ' }) + closedPages.length + conv({ hans: ' 个讨论', hant: ' 個討論' }));
+		});
+	},
+
+	batchRetag: function(pages, dateStr) {
+		var succeeded = [];
+		var retagger = new Morebits.BatchOperation(conv({ hans: '正在重新标记页面', hant: '正在重新標記頁面' }));
+		retagger.setOption('chunkSize', Twinkle.getPref('batchChunks'));
+		retagger.setOption('preserveIndividualStatusLines', true);
+		retagger.setPageList(pages);
+		retagger.run(function(page) {
+			var relistedPage = new Morebits.wiki.Page(page.title, conv({ hans: '重新标记', hant: '重新標記' }) + '：' + page.title);
+			relistedPage.setCallbackParameters({
+				date: dateStr,
+				onSuccess: function(arg) {
+					succeeded.push(page);
+					retagger.workerSuccess(arg);
+				},
+				onFailure: retagger.workerFailure
+			});
+			relistedPage.load(Twinkle.close.callbacks.retaggingArticle, retagger.workerFailure);
+		}, function() {
+			var failed = pages.filter(function(page) {
+				return succeeded.indexOf(page) === -1;
+			});
+			if (failed.length) {
+				Morebits.Status.warn(conv({ hans: '批量重新提交结束', hant: '批次重新提交結束' }), conv({ hans: '以下页面重新标记失败，请手动处理：', hant: '以下頁面重新標記失敗，請手動處理：' }) +
+					failed.map(function(page) {
+						return page.title;
+					}).join('、'));
+			} else {
+				Morebits.Status.info(conv({ hans: '批量处理完成', hant: '批次處理完成' }), conv({ hans: '已重新提交 ', hant: '已重新提交 ' }) + pages.length + conv({ hans: ' 个页面', hant: ' 個頁面' }));
+			}
+		});
+	},
+
+	batchRelistToday: function(pageobj) {
+		var params = pageobj.getCallbackParameters();
+		var statelem = pageobj.getStatusElement();
+		var text = pageobj.getPageText();
+		var sourceDateStr = params.sourceTitle.replace('Wikipedia:頁面存廢討論/記錄/', '');
+		var sourceAnchor = params.sourceTitle + '#' + params.parentSectionId;
+
+		var relistSummary = '/* ' + params.parentSectionTitle + ' */ 重新提交自[[' + sourceAnchor + '|' + sourceDateStr + ']]';
+		pageobj.setEditSummary(relistSummary);
+		pageobj.setChangeTags(Twinkle.changeTags);
+
+		var commentText = '<!-- Twinkle: ' + mw.config.get('wgUserName') + ' 的 ' + params.parentSectionId + '@' + sourceDateStr + ' 重新提交插入點，請勿變更或移除此行，除非不再於此頁重新提交 -->';
+
+		if (text.indexOf(commentText) !== -1) {
+			text = text.replace(commentText, function() {
+				return params.relistSections.join('\n\n') + '\n\n' + commentText;
+			});
+			pageobj.setPageText(text);
+			pageobj.save(params.onSuccess, params.onFailure);
+		} else {
+			var footer = params.relistFooter;
+			if (footer === undefined) {
+				var cleanLast = params.lastSection
+					.replace('\n<section begin=backlog />', '')
+					.replace('\n<section end=backlog />', '');
+				var bar = cleanLast.split('\n----\n');
+				var comment = bar[bar.length - 1];
+				var m = comment.match(/({{[删刪]除}}理[據据].*)\n:?\s*(提[报報]以上[\s\S]*)/);
+				if (m) {
+					footer = m[1] + '\n: ' + m[2].trim();
+				} else {
+					statelem.warn(conv({ hans: '无法解析批量提删理据', hant: '無法解析批次提刪理據' }));
+					footer = '';
+				}
+			}
+			var appendText = '\n{{safesubst:SafeAfdHead}}\n' +
+				params.relistHeader + '\n' +
+				params.relistSections.join('\n\n') + '\n\n' +
+				commentText + '\n----\n' +
+				(footer ? footer + '\n' : '') +
+				'{{subst:Relist' + (params.remark ? '|1=' + params.remark : '') + '|from=' + sourceAnchor + '}}';
+			pageobj.setAppendText(appendText);
+			pageobj.setCreateOption('recreate');
+			pageobj.append(params.onSuccess, params.onFailure);
+		}
+	},
+
 	del: function (params) {
-		var query, wikipedia_api;
 		Morebits.wiki.addCheckpoint();
 
-		var page = new Morebits.wiki.Page(params.title, conv({ hans: '删除页面', hant: '刪除頁面' }));
+		var page = new Morebits.wiki.Page(params.title, conv({ hans: '删除页面', hant: '刪除頁面' }) + (params.isBatch ? '：' + params.title : ''));
 
-		if (params.code === 'sd') {
+		var deleteExtras = function() {
+			var query, wikipedia_api;
+			if (params.redirects) {
+				query = {
+					action: 'query',
+					titles: params.title,
+					prop: 'redirects',
+					rdlimit: 'max' // 500 is max for normal users, 5000 for bots and sysops
+				};
+				wikipedia_api = new Morebits.wiki.Api(conv({ hans: '正在获取重定向', hant: '正在取得重新導向' }), query, Twinkle.close.callbacks.deleteRedirectsMain);
+				wikipedia_api.params = params;
+				wikipedia_api.post();
+			}
+			if (params.talkpage) {
+				var pageTitle = mw.Title.newFromText(params.title);
+				if (pageTitle && pageTitle.namespace % 2 === 0 && pageTitle.namespace !== 2) {
+					pageTitle.namespace++;  // now pageTitle is the talk page title!
+					query = {
+						action: 'query',
+						titles: pageTitle.toText()
+					};
+					wikipedia_api = new Morebits.wiki.Api(conv({ hans: '正在检查讨论页面是否存在', hant: '正在檢查討論頁面是否存在' }), query, Twinkle.close.callbacks.deleteTalk);
+					wikipedia_api.params = params;
+					wikipedia_api.params.talkPage = pageTitle.toText();
+					wikipedia_api.post();
+				}
+			}
+		};
+
+		if (params.code === 'sd' && params.sdSummary === undefined) {
 			Twinkle.speedy.callbacks.parseWikitext(params.title, '{{delete|' + params.sdreason + '}}', function(reason) {
 				reason = prompt(conv({ hans: '输入删除理由，或点击确定以接受自动生成的：', hant: '輸入刪除理由，或點選確定以接受自動生成的：' }), reason);
-				if (reason === null) {
+				if (reason === null || !reason.trim()) {
 					page.getStatusElement().warn(conv({ hans: '没有执行删除', hant: '沒有執行刪除' }));
-					Twinkle.close.callbacks.talkend(params);
+					if (params.isBatch) {
+						params.onFailure(page);
+					}
 				} else {
 					page.setEditSummary(reason);
 					page.setChangeTags(Twinkle.changeTags);
 					page.deletePage(function() {
-						page.getStatusElement().info('完成');
-						Twinkle.close.callbacks.talkend(params);
-					});
+						deleteExtras();
+						if (params.isBatch) {
+							params.onSuccess(page);
+						} else {
+							page.getStatusElement().info('完成');
+							Twinkle.close.callbacks.talkend(params);
+						}
+					}, params.isBatch ? params.onFailure : null);
 				}
 			});
 		} else {
-			page.setEditSummary(conv({ hans: '存废讨论通过：[[', hant: '存廢討論通過：[[' }) + mw.config.get('wgPageName') + '#' + params.title + ']]');
+			page.setEditSummary(params.sdSummary || conv({ hans: '存废讨论通过：[[', hant: '存廢討論通過：[[' }) + mw.config.get('wgPageName') + '#' + params.title + ']]');
 			page.setChangeTags(Twinkle.changeTags);
 			page.deletePage(function() {
-				page.getStatusElement().info('完成');
-				Twinkle.close.callbacks.talkend(params);
-			});
+				deleteExtras();
+				if (params.isBatch) {
+					params.onSuccess(page);
+				} else {
+					page.getStatusElement().info('完成');
+					Twinkle.close.callbacks.talkend(params);
+				}
+			}, params.isBatch ? params.onFailure : null);
 		}
-		if (params.redirects) {
-			query = {
-				action: 'query',
-				titles: params.title,
-				prop: 'redirects',
-				rdlimit: 'max' // 500 is max for normal users, 5000 for bots and sysops
-			};
-			wikipedia_api = new Morebits.wiki.Api(conv({ hans: '正在获取重定向', hant: '正在取得重新導向' }), query, Twinkle.close.callbacks.deleteRedirectsMain);
-			wikipedia_api.params = params;
-			wikipedia_api.post();
-		}
-		if (params.talkpage) {
-			var pageTitle = mw.Title.newFromText(params.title);
-			if (pageTitle && pageTitle.namespace % 2 === 0 && pageTitle.namespace !== 2) {
-				pageTitle.namespace++;  // now pageTitle is the talk page title!
-				query = {
-					action: 'query',
-					titles: pageTitle.toText()
-				};
-				wikipedia_api = new Morebits.wiki.Api(conv({ hans: '正在检查讨论页面是否存在', hant: '正在檢查討論頁面是否存在' }), query, Twinkle.close.callbacks.deleteTalk);
-				wikipedia_api.params = params;
-				wikipedia_api.params.talkPage = pageTitle.toText();
-				wikipedia_api.post();
-			}
-		}
-
 		Morebits.wiki.removeCheckpoint();
 	},
 	deleteRedirectsMain: function(apiobj) {
@@ -616,17 +1138,20 @@ Twinkle.close.callbacks = {
 	},
 	keep: function (pageobj) {
 		var statelem = pageobj.getStatusElement();
+		var params = pageobj.getCallbackParameters();
 
 		if (!pageobj.exists()) {
 			statelem.error(conv({ hans: '页面不存在，可能已被删除', hant: '頁面不存在，可能已被刪除' }));
+			if (params.isBatch && params.onFailure) {
+				params.onFailure(pageobj);
+			}
 			return;
 		}
 
 		var text = pageobj.getPageText();
-		var params = pageobj.getCallbackParameters();
 
 		var pagetitle = mw.Title.newFromText(params.title);
-		if (pagetitle.getNamespaceId() % 2 === 0) {
+		if (pagetitle && pagetitle.getNamespaceId() % 2 === 0) {
 			var talkpagetitle = new mw.Title(pagetitle.getMainText(), pagetitle.getNamespaceId() + 1);
 			var talkpage = new Morebits.wiki.Page(talkpagetitle.toString(), conv({ hans: '标记讨论页', hant: '標記討論頁' }));
 			var reason = params.messageData.value || params.messageData.label;
@@ -653,7 +1178,13 @@ Twinkle.close.callbacks = {
 		}
 		if (newtext === text) {
 			statelem.warn(conv({ hans: '未找到存废讨论模板，可能已被移除', hant: '未找到存廢討論模板，可能已被移除' }));
-			Twinkle.close.callbacks.talkend(params);
+			if (params.isBatch) {
+				if (params.onSuccess) {
+					params.onSuccess(pageobj);
+				}
+			} else {
+				Twinkle.close.callbacks.talkend(params);
+			}
 			return;
 		}
 		var editsummary = conv({ hans: '存废讨论关闭：[[', hant: '存廢討論關閉：[[' }) + mw.config.get('wgPageName') + '#' + params.title + ']]';
@@ -662,7 +1193,10 @@ Twinkle.close.callbacks = {
 		pageobj.setEditSummary(editsummary);
 		pageobj.setChangeTags(Twinkle.changeTags);
 		pageobj.setCreateOption('nocreate');
-		pageobj.save(Twinkle.close.callbacks.keepComplete);
+		pageobj.save(
+			params.isBatch ? params.onSuccess : Twinkle.close.callbacks.keepComplete,
+			params.isBatch ? params.onFailure : null
+		);
 	},
 	keepComplete: function (pageobj) {
 		var params = pageobj.getCallbackParameters();
@@ -701,7 +1235,6 @@ Twinkle.close.callbacks = {
 			text += '{{Relisted}}到[[' + logtitle + '#' + params.title + ']]。';
 			reason = '重新提交到[[' + logtitle + '#' + params.title + '|' + dateStr + ']]';
 
-			split[0] = split[0].replace(/^===(.+)===$/, '==$1==');
 			var relist_params = {
 				title: params.title,
 				source: pageobj.getPageName(),
@@ -723,6 +1256,7 @@ Twinkle.close.callbacks = {
 				}).then(function (data) {
 					var content = data.query.pages[0].revisions[0].content;
 					relist_params.batchText = content;
+					relist_params.parentSection = params.parentSection;
 					logpage.setCallbackParameters(relist_params);
 					logpage.load(Twinkle.close.callbacks.relistToday);
 				});
@@ -772,46 +1306,73 @@ Twinkle.close.callbacks = {
 
 	relistToday: function (pageobj) {
 		var params = pageobj.getCallbackParameters();
-
-		var lines = params.text.replace(/<!-- Twinkle:.+-->\n?/, '').trim().split('\n');
-
-		var findsourcesPos = lines.findIndex(line => line.includes('{{Findsources'));
-		// we assume that no one will leave msg between title and {{Findsources}}, or some msgs will disappear
-		// and on a basis of that, actually we can use ... ? 2 : 1 here
-		var slicePos = findsourcesPos !== -1 ? findsourcesPos + 1 : 1;
-		var appendText = '\n{{safesubst:SafeAfdHead}}\n' + lines[0] + '\n';
-		if (findsourcesPos !== -1) {
-			appendText += lines[findsourcesPos] + '\n\n';
-		}
-		if (params.batchText) {
-			var bar = params.batchText.split('\n----\n');
-			var comment = bar[bar.length - 1];
-			var m = comment.match(/({{[删刪]除}}理據.*)\n(提[报報]以上.*)/);
-			if (m) {
-				appendText += m[1] + '\n: ' + m[2] + '\n';
-			} else {
-				Morebits.Status.warn(conv({ hans: '信息', hant: '資訊' }), conv({ hans: '无法解析批量提删理据', hant: '無法解析批量提刪理據' }));
-			}
-		}
-		appendText += lines.slice(slicePos).join('\n') + '\n{{subst:Relist';
-		if (params.comment) {
-			appendText += '|1=' + params.comment;
-		}
-		appendText += '}}';
-
-		var sourceAnchor = params.source + '#' + params.title;
+		var lines = params.text.replace(/<!-- Twinkle:.+-->\n?/, '').trim();
+		var appendText = '\n{{safesubst:SafeAfdHead}}\n';
+		var append = true, text;
 		var dateStr = params.source.replace('Wikipedia:頁面存廢討論/記錄/', '');
-		pageobj.setAppendText(appendText);
+		var sourceAnchor = params.source + '#' + params.title;
+		var relistFrom = sourceAnchor;
+
+		if (params.batchText) {
+			text = pageobj.getPageText();
+			var parentSectionId = $('.mw-heading[data-section="' + params.parentSection + '"]').find('h2').attr('id');
+			if (parentSectionId) {
+				relistFrom = params.source + '#' + parentSectionId;
+			}
+			var commentText = '<!-- Twinkle: ' + mw.config.get('wgUserName') + ' 的 ' + parentSectionId + '@' + dateStr + ' 重新提交插入點，請勿變更或移除此行，除非不再於此頁重新提交 -->';
+
+			if (text.indexOf(commentText) !== -1) {
+				text = text.replace(commentText, function() {
+					return lines + '\n\n' + commentText;
+				});
+				append = false;
+			} else {
+				// batch section title
+				var headerMatch = params.batchText.match(/^\s*==\s*.+?\s*==/);
+				if (headerMatch) {
+					appendText += headerMatch[0].trim() + '\n';
+				} else {
+					Morebits.Status.warn(conv({ hans: '信息', hant: '資訊' }), conv({ hans: '无法解析原批量提删标题，使用默认标题', hant: '無法解析原批次提刪標題，使用默認標題' }));
+					appendText += '== 批量提刪 ==\n';
+				}
+				appendText += lines + '\n\n' + commentText + '\n----\n';
+				var cleanBatch = params.batchText
+					.replace('\n<section begin=backlog />', '')
+					.replace('\n<section end=backlog />', '');
+				var bar = cleanBatch.split('\n----\n');
+				var comment = bar[bar.length - 1];
+				var m = comment.match(/({{[删刪]除}}理[據据].*)\n:?\s*(提[报報]以上[\s\S]*)/);
+				if (m) {
+					appendText += m[1] + '\n: ' + m[2].trim() + '\n';
+				} else {
+					Morebits.Status.warn(conv({ hans: '信息', hant: '資訊' }), conv({ hans: '无法解析批量提删理据', hant: '無法解析批次提刪理據' }));
+				}
+				appendText += '\n{{subst:Relist' + (params.comment ? '|1=' + params.comment : '') + '|from=' + relistFrom + '}}\n';
+			}
+		} else {
+			appendText += lines + '\n{{subst:Relist' + (params.comment ? '|1=' + params.comment : '') + '|from=' + relistFrom + '}}\n';
+		}
+
 		pageobj.setEditSummary('/* ' + params.title + ' */ 重新提交自[[' + sourceAnchor + '|' + dateStr + ']]');
 		pageobj.setChangeTags(Twinkle.changeTags);
 		pageobj.setCreateOption('recreate');
-		pageobj.append();
+		if (append) {
+			pageobj.setAppendText(appendText);
+			pageobj.append();
+		} else {
+			pageobj.setPageText(text);
+			pageobj.save();
+		}
 	},
 	retaggingArticle: function (pageobj) {
 		var statelem = pageobj.getStatusElement();
 		// defaults to /doc for lua modules, which may not exist
 		if (!pageobj.exists()) {
 			statelem.error(conv({ hans: '页面不存在，可能已被删除', hant: '頁面不存在，可能已被刪除' }));
+			var onFailure = pageobj.getCallbackParameters().onFailure;
+			if (onFailure) {
+				onFailure(pageobj);
+			}
 			return;
 		}
 
@@ -838,12 +1399,18 @@ Twinkle.close.callbacks = {
 		pageobj.setPageText(text);
 		pageobj.setEditSummary('重新提交到[[Wikipedia:頁面存廢討論/記錄/' + params.date + '#' + pageobj.getPageName() + ']]');
 		pageobj.setChangeTags(Twinkle.changeTags);
-		pageobj.save();
+		pageobj.save(params.onSuccess, params.onFailure);
 	},
 
 	disableLink: function (pageobj) {
 		var params = pageobj.getCallbackParameters();
-		$('a.twinkle-close-button[data-section=' + params.section + ']').addClass('twinkle-close-button-disabled');
+		$('a.twinkle-close-button[data-section="' + params.section + '"]').addClass('twinkle-close-button-disabled');
+		if (params.parentSection > 0) {
+			var $childLinks = $('a.twinkle-close-button[data-parent-section="' + params.parentSection + '"]');
+			if ($childLinks.length && $childLinks.filter('.twinkle-close-button-disabled').length === $childLinks.length) {
+				$('a.twinkle-close-button[data-section="' + params.parentSection + '"]').addClass('twinkle-close-button-disabled');
+			}
+		}
 	}
 };
 
