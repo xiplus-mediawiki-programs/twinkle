@@ -212,6 +212,8 @@ WHITELIST = set([
     'Template:Salt',
     # warn
     'Template:Uw-generic',
+    # xfd
+	'Template:Find sources',
 ])
 # non-exists or can't mark templates
 BLACKLIST = set([

@@ -50,7 +50,7 @@ jobs:
       - name: Deploy to zhwiki
         shell: bash
         env:
-          WIKI_ACCESS_TOKEN: ${{ secret.HAMISH_OAUTH_TOKEN }}
+          WIKI_ACCESS_TOKEN: ${{ secrets.HAMISH_OAUTH_TOKEN }}
         run: |
           node scripts/deploy.js \
             --site zhwiki \
