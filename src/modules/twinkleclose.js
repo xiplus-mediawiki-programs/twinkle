@@ -753,7 +753,7 @@ Twinkle.close.callbacks = {
 	},
 
 	splitSections: function(text) {
-		return ('\n' + text).split(/(?=\n={1,3}(?!=)[^\n]*={1,3}[ \t]*(?:<!--[^\n]*?-->[ \t]*)*(?:\n|$))/);
+		return ('\n' + text).split(/(?=\n={1,3}(?!=)[^\n]*={1,3}[ \t]*(?:<!--(?:[^\n-]|-[^\n-]|--+[^\n>-])*-*-->[ \t]*)*(?:\n|$))/);
 	},
 
 	// the n-th level 2 heading in the source, ignoring commented out ones
