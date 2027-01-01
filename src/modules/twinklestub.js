@@ -198,38 +198,67 @@ Twinkle.stub.article = {};
 
 Twinkle.stub.article.tags = {
 	'actor-stub': conv({ hans: '演员', hant: '演員' }),
+	'album-stub': conv({ hans: '专辑', hant: '專輯' }),
+	'animal-stub': conv({ hans: '动物', hant: '動物' }),
 	'asia-stub': conv({ hans: '亚洲', hant: '亞洲' }),
 	'bio-stub': conv({ hans: '人物', hant: '人物' }),
 	'biology-stub': conv({ hans: '生物学', hant: '生物學' }),
 	'chem-stub': conv({ hans: '化学', hant: '化學' }),
+	'company-stub': conv({ hans: '公司', hant: '公司' }),
+	'compu-stub': conv({ hans: '计算机', hant: '電腦' }),
 	'europe-stub': conv({ hans: '欧洲', hant: '歐洲' }),
-	'expand list': conv({ hans: '未完成列表', hant: '未完成列表' }),
+	'fish-stub': conv({ hans: '鱼类', hant: '魚類' }),
 	'food-stub': conv({ hans: '食物', hant: '食物' }),
 	'france-geo-stub': conv({ hans: '法国地理', hant: '法國地理' }),
+	'fungus-stub': conv({ hans: '真菌', hant: '真菌' }),
+	'galaxy-stub': conv({ hans: '星系', hant: '星系' }),
 	'geo-stub': conv({ hans: '地理位置', hant: '地理位置' }),
 	'hist-stub': conv({ hans: '历史或历史学', hant: '歷史或歷史學' }),
-	'JP-stub': conv({ hans: '日本', hant: '日本' }),
+	'incomplete list': conv({ hans: '未完成列表', hant: '未完成列表' }),
+	'inorganic-compound-stub': conv({ hans: '无机化合物', hant: '無機化合物' }),
+	'japan-stub': conv({ hans: '日本', hant: '日本' }),
+	'lang-stub': conv({ hans: '语言', hant: '語言' }),
+	'law-stub': conv({ hans: '法律', hant: '法律' }),
 	'lit-stub': conv({ hans: '文学', hant: '文學' }),
+	'mammal-stub': conv({ hans: '哺乳动物', hant: '哺乳動物' }),
 	'math-stub': conv({ hans: '数学', hant: '數學' }),
 	'med-stub': conv({ hans: '医学', hant: '醫學' }),
 	'mil-stub': conv({ hans: '军事', hant: '軍事' }),
 	'movie-stub': conv({ hans: '电影', hant: '電影' }),
 	'music-stub': conv({ hans: '音乐', hant: '音樂' }),
+	'myth-stub': conv({ hans: '神话', hant: '神話' }),
+	'org-stub': conv({ hans: '组织', hant: '組織' }),
+	'organic-compound-stub': conv({ hans: '有机化合物', hant: '有機化合物' }),
 	'physics-stub': conv({ hans: '物理学', hant: '物理學' }),
 	'politic-stub': conv({ hans: '政治', hant: '政治' }),
+	'pub-stub': conv({ hans: '出版物', hant: '出版物' }),
+	'railwaystation-stub': conv({ hans: '铁路车站', hant: '鐵路車站' }),
 	'religion-stub': conv({ hans: '宗教', hant: '宗教' }),
+	'road-stub': conv({ hans: '道路', hant: '道路' }),
+	'russia-stub': conv({ hans: '俄罗斯', hant: '俄羅斯' }),
+	'school-stub': conv({ hans: '学校', hant: '學校' }),
 	'science-stub': conv({ hans: '科学', hant: '科學' }),
+	'single-stub': conv({ hans: '单曲', hant: '單曲' }),
+	'soccer-bio-stub': conv({ hans: '足球人物', hant: '足球人物' }),
+	'software-stub': conv({ hans: '软件', hant: '軟體' }),
 	'sport-stub': conv({ hans: '体育', hant: '體育' }),
+	'star-stub': conv({ hans: '恒星', hant: '恆星' }),
 	'stub': conv({ hans: '通用小作品', hant: '通用小作品' }),
 	'switzerland-stub': conv({ hans: '瑞士', hant: '瑞士' }),
+	'taiwan-stub': conv({ hans: '台湾', hant: '臺灣' }),
 	'tech-stub': conv({ hans: '科技', hant: '科技' }),
 	'transp-stub': conv({ hans: '交通', hant: '交通' }),
 	'TV-stub': conv({ hans: '电视', hant: '電視' }),
 	'UK-stub': conv({ hans: '英国', hant: '英國' }),
-	'US-bio-stub': conv({ hans: '美国人物', hant: '美國人物' }),
+	'univ-stub': conv({ hans: '大学', hant: '大學' }),
 	'US-geo-stub': conv({ hans: '美国地理', hant: '美國地理' }),
 	'US-stub': conv({ hans: '美国', hant: '美國' }),
-	'weather-stub': conv({ hans: '天气和特别的天气事件', hant: '天氣和特別的天氣事件' })
+	'weather-stub': conv({ hans: '天气和特别的天气事件', hant: '天氣和特別的天氣事件' }),
+	'中国行政区划小作品': conv({ hans: '中国行政区划', hant: '中國行政區劃' }),
+	'中國人物小作品': conv({ hans: '中国人物', hant: '中國人物' }),
+	'体育人物小作品': conv({ hans: '体育人物', hant: '體育人物' }),
+	'天文小作品': conv({ hans: '天文', hant: '天文' }),
+	'美國人物小作品': conv({ hans: '美国人物', hant: '美國人物' })
 };
 
 // A list of tags in order of category
@@ -240,53 +269,84 @@ Twinkle.stub.article.tags = {
 Twinkle.stub.article.tagCategories = {
 	[conv({ hans: '通用模板', hant: '通用模板' })]: [
 		'stub',
-		'expand list'
+		'incomplete list'
 	],
 	[conv({ hans: '国家和地理', hant: '國家和地理' })]: [
 		'asia-stub',
 		'europe-stub',
 		'france-geo-stub',
 		'geo-stub',
-		'JP-stub',
+		'japan-stub',
+		'russia-stub',
 		'switzerland-stub',
+		'taiwan-stub',
 		'UK-stub',
-		'US-bio-stub',
 		'US-geo-stub',
-		'US-stub'
+		'US-stub',
+		'中国行政区划小作品',
+		'美國人物小作品'
 	],
 	[conv({ hans: '杂项', hant: '雜項' })]: [
+		'company-stub',
 		'food-stub',
 		'hist-stub',
+		'lang-stub',
+		'law-stub',
 		'mil-stub',
+		'myth-stub',
+		'org-stub',
 		'politic-stub',
+		'pub-stub',
+		'railwaystation-stub',
 		'religion-stub',
-		'transp-stub'
+		'road-stub',
+		'school-stub',
+		'transp-stub',
+		'univ-stub'
 	],
 	[conv({ hans: '人物', hant: '人物' })]: [
 		'actor-stub',
 		'bio-stub',
-		'US-bio-stub'
+		'soccer-bio-stub',
+		'中國人物小作品',
+		'体育人物小作品',
+		'美國人物小作品'
 	],
 	[conv({ hans: '科学', hant: '科學' })]: [
+		'animal-stub',
 		'biology-stub',
 		'chem-stub',
+		'fish-stub',
+		'fungus-stub',
+		'galaxy-stub',
+		'inorganic-compound-stub',
+		'mammal-stub',
 		'math-stub',
 		'med-stub',
+		'organic-compound-stub',
 		'physics-stub',
 		'science-stub',
-		'weather-stub'
+		'star-stub',
+		'weather-stub',
+		'天文小作品'
 	],
 	[conv({ hans: '体育', hant: '體育' })]: [
-		'sport-stub'
+		'soccer-bio-stub',
+		'sport-stub',
+		'体育人物小作品'
 	],
 	[conv({ hans: '技术', hant: '技術' })]: [
+		'compu-stub',
+		'software-stub',
 		'tech-stub'
 	],
 	[conv({ hans: '艺术', hant: '藝術' })]: [
 		'actor-stub',
+		'album-stub',
 		'lit-stub',
 		'movie-stub',
 		'music-stub',
+		'single-stub',
 		'TV-stub'
 	]
 };
