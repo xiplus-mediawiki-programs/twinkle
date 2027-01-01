@@ -107,8 +107,10 @@ var isTemplate = mw.config.get('wgNamespaceNumber') === 10 || mw.config.get('wgN
 // { edit: { level: "sysop", expiry: <some date>, cascade: true }, ... }
 Twinkle.protect.currentProtectionLevels = {};
 Twinkle.protect.previousProtectionLevels = {};
+Twinkle.protect.protectLogId = undefined;
 
 Twinkle.protect.fetchProtectionLevel = function twinkleprotectFetchProtectionLevel() {
+	Twinkle.protect.protectLogId = undefined;
 
 	var api = new mw.Api();
 	var protectDeferred = api.get({
@@ -163,10 +165,96 @@ Twinkle.protect.fetchProtectionLevel = function twinkleprotectFetchProtectionLev
 
 		// show the protection level and log info
 		Twinkle.protect.hasProtectLog = !!protectData.query.logevents.length;
+		Twinkle.protect.protectLogId = Twinkle.protect.hasProtectLog ? protectData.query.logevents[0].logid : false;
 		Twinkle.protect.currentProtectionLevels = current;
 		Twinkle.protect.previousProtectionLevels = previous;
 		Twinkle.protect.callback.showLogAndCurrentProtectInfo();
 	});
+};
+
+Twinkle.protect.checkProtectionConflict = function twinkleprotectCheckProtectionConflict(data) {
+	var pageid = data.query.pageids[0];
+	var page = data.query.pages[pageid];
+	var latestCurrent = {};
+	var latestDirect = {};
+	$.each(page.protection || [], function(index, protection) {
+		if (protection.type !== 'aft') {
+			var info = {
+				level: protection.level,
+				expiry: protection.expiry,
+				cascade: protection.cascade === ''
+			};
+			latestCurrent[protection.type] = info;
+			// wgRestriction* excludes cascading protections
+			if (!protection.source) {
+				latestDirect[protection.type] = info;
+			}
+		}
+	});
+
+	var logevent = data.query.logevents && data.query.logevents[0];
+	var latestLogId = logevent ? logevent.logid : false;
+
+	var prevLevels = Twinkle.protect.currentProtectionLevels;
+	var latestKeys = Object.keys(latestCurrent);
+	var levelsMatch = latestKeys.length === Object.keys(prevLevels).length && latestKeys.every(function(key) {
+		return prevLevels[key] &&
+			latestCurrent[key].level === prevLevels[key].level &&
+			latestCurrent[key].expiry === prevLevels[key].expiry &&
+			latestCurrent[key].cascade === prevLevels[key].cascade;
+	});
+	// false !== undefined creates false positives whilst fetchProtectionLevel not done
+	var dialogChanged = Twinkle.protect.protectLogId !== undefined &&
+		(latestLogId !== Twinkle.protect.protectLogId || !levelsMatch);
+
+	// Also compare direct restrictions against page-load wgRestriction* to catch changes before opening the dialog
+	var pageLoadChanged = ['edit', 'move', 'create'].some(function(type) {
+		var initial = mw.config.get('wgRestriction' + Morebits.string.toUpperCaseFirstChar(type));
+		if (!Array.isArray(initial)) {
+			return false;
+		}
+		var initialLevel = initial[0] || null;
+		var currentLevel = latestDirect[type] ? latestDirect[type].level : null;
+		return initialLevel !== currentLevel;
+	});
+
+	if (!dialogChanged && !pageLoadChanged) {
+		return null;
+	}
+
+	var currentDesc = Twinkle.protect.formatProtectionDescription(latestCurrent).map(function(node) {
+		return typeof node === 'string' ? node : node.textContent;
+	}).join('');
+	var message = conv({ hans: '此页面的保护状态已被修改。\n当前状态：', hant: '此頁面的保護狀態已被修改。\n目前狀態：' }) + currentDesc;
+
+	if (logevent) {
+		var logUser = logevent.user || conv({ hans: '（未知用户）', hant: '（未知使用者）' });
+		var logAction;
+		switch (logevent.action) {
+			case 'protect':
+				logAction = conv({ hans: '保护', hant: '保護' });
+				break;
+			case 'modify':
+				logAction = conv({ hans: '更改保护', hant: '變更保護' });
+				break;
+			case 'unprotect':
+				logAction = conv({ hans: '解除保护', hant: '解除保護' });
+				break;
+			case 'move_prot':
+				logAction = conv({ hans: '移动保护设置', hant: '移動保護設定' });
+				break;
+			default:
+				logAction = logevent.action;
+				break;
+		}
+		message += conv({ hans: '\n最新日志：', hant: '\n最新日誌：' }) +
+			new Morebits.Date(logevent.timestamp).calendar('utc') + '由' + logUser +
+			(logevent.comment ? conv({ hans: '以“', hant: '以「' }) + logevent.comment + conv({ hans: '”', hant: '」' }) : '') +
+			logAction + '。';
+	}
+
+	message += conv({ hans: '\n您确定要以您的设置变更保护吗？', hant: '\n您確定要以您的設定變更保護嗎？' });
+	return message;
 };
 
 Twinkle.protect.callback.showLogAndCurrentProtectInfo = function twinkleprotectCallbackShowLogAndCurrentProtectInfo() {
@@ -939,7 +1027,28 @@ Twinkle.protect.callback.evaluate = function twinkleprotectCallbackEvaluate(e) {
 				}
 
 				thispage.setChangeTags(Twinkle.changeTags);
-				thispage.protect(next);
+				thispage.getStatusElement().status(conv({ hans: '检查保护状态…', hant: '檢查保護狀態…' }));
+				new mw.Api().get({
+					format: 'json',
+					indexpageids: true,
+					action: 'query',
+					list: 'logevents',
+					letype: 'protect',
+					lelimit: 1,
+					letitle: mw.config.get('wgPageName'),
+					prop: 'info',
+					inprop: 'protection',
+					titles: mw.config.get('wgPageName')
+				}).then(function(data) {
+					var conflictMessage = Twinkle.protect.checkProtectionConflict(data);
+					if (conflictMessage && !confirm(conflictMessage)) {
+						thispage.getStatusElement().info(conv({ hans: '用户取消操作', hant: '使用者取消操作' }));
+						return;
+					}
+					thispage.protect(next);
+				}, function() {
+					thispage.getStatusElement().error(conv({ hans: '无法获取当前保护状态', hant: '無法取得目前保護狀態' }));
+				});
 			};
 
 			if (input.editmodify || input.movemodify || !mw.config.get('wgArticleId')) {
